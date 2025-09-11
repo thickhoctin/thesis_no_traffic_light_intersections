@@ -52,11 +52,12 @@ class Path(str):
     def env(cls, var):
         return Path(os.environ[var])
     def __init__(self, path):
-        self.path_ = path
+        pass
 
+    #TO DO    
     @classmethod
     def save_bytes(self, bytes):
-        with open(self.path_, 'wb') as f:
+        with open(self, 'wb') as f:
             f.write(bytes)
 
     @property
