@@ -111,7 +111,7 @@ class Namespace(u.Namespace):
     @classmethod
     def format(cls, x):
         def helper(x):
-            if isinstance(x, Entity):
+            if isinstance(x, u.Entity):
                 return f"{type(x).__name__}('{x.id}')"
             elif isinstance(x, (list, tuple, np.ndarray, set)):
                 return [helper(i) for i in x]
@@ -120,14 +120,18 @@ class Namespace(u.Namespace):
             return x
         return u.format_yaml(helper(x))
     
+    def __repr__(self):
+        return Namespace.format(self)
+    
 class NetBuilder:
     def __init__(self):
-        self.node = {} # dict of nodes
-        self.edge = {} # dict of edges
-        self.connection = {} # dict of connections
-        self.additional = [] # list of additional elements
+        self.nodes = {} # dict of nodes
+        self.edges = {} # dict of edges
+        self.connections = {} # dict of connections
+        self.additionals = [] # list of additional elements
 
     def add_node(self, node_infos):
+        """Add nodes to the network."""
         nodes = [NetElement('node', **node.setdefaults(id = f'n_{node.x}.{node.y}')) for node in node_infos]
         self.nodes.update((node.id, node) for node in nodes)
         ret = np.empty(len(nodes), dtype=object)
@@ -135,17 +139,44 @@ class NetBuilder:
         for i, node in enumerate(nodes):
             ret[i] = node
         return ret
-#Test code
-if __name__ == "__main__":
 
-    # #Test NetElement
-    # element = NetElement("test", 100, "data", True, size=25, color="blue")
-    # print(element.to_string())
+    def chain(self, nodes, lane_maps = None, edge_attrs = {}, route_id = None):
+        # if edge_attrs is not a dict, assume it's a list of dicts
+        edge_attrs = [edge_attrs] * (len(nodes) - 1) if not isinstance(edge_attrs, dict) else edge_attrs 
+        lane_maps = lane_maps or [{0 : 0} for _ in range(len(nodes) - 2)] # default lane maps
+        num_lanes = ([len(lane) for lane in lane_maps] + [len(set(lane_maps[-1].values()))])# number of lanes for each edge
+        # create edges as Net Element
+        edges = [
+            NetElement('edge', **{
+                       'id':f'e_{i}', 
+                       'from':nodes[i].id, 
+                       'length': np.sqrt((node1.x - node2.x)**2 + (node1.y - node2.y)**2),
+                       'numLanes': numlane,
+                       **edge}) for node1, node2, numlane, edge in zip(nodes, nodes[1:], num_lanes, edge_attrs) 
+        ]
+        # create connections as Net Element
+        connections = u.flatten([[NetElement('connection', **{
+                'from': edges1.id,
+                'to': edges2.id,
+                'fromLane': from_,
+                'toLane': to_
+            }) for from_, to_ in lane_map.items()] for edges1, edges2, lane_map in zip(edges, edges[1:], lane_maps)])
+        # create route as Net Element
+        # this route could change the traffic flow. this is TO DO 
+        route = NetElement('route', 
+                id = route_id or f'r_{len(self.additionals)}',
+                edges = ' '.join(edge.id for edge in edges)
+        )
 
-    # #Test NetBuilder
-    c = 3
-    xys = np.array(np.ones((c.n_rows + 2, c.n_cols + 2)).nonzero()).T * c.length
-    print(f'xys: {xys}')
-    nb = NetBuilder()
-    nb.add_node( [Namespace(x=x, y=y, type='priority') for y, x in xys])
-    print(nb)
+        # add edges and connections to the network
+        self.edges.update((edge.id, edge) for edge in edges)
+        self.connections.update((conn.id, conn) for conn in connections)
+        self.additionals.append(route)
+        return edges, connections, route
+    
+    # return complete network as build
+    def build(self):
+        return NetElement('node', *self.nodes.values()), \
+            NetElement('edge', *self.edges.values()), \
+            NetElement('connection', *self.connections.values()), \
+            *self.additional
