@@ -107,6 +107,8 @@ class NetElement(list):
         return cls.from_element(ElementTree.fromstring(string))
 
 
+class Namespace:
+    pass
 
 class NetBuilder:
     def __init__(self):
@@ -125,5 +127,15 @@ class NetBuilder:
         return ret
 #Test code
 if __name__ == "__main__":
-    element = NetElement("test", 100, "data", True, size=25, color="blue")
-    print(element.to_string())
+
+    # #Test NetElement
+    # element = NetElement("test", 100, "data", True, size=25, color="blue")
+    # print(element.to_string())
+
+    # #Test NetBuilder
+    c = 3
+    xys = np.array(np.ones((c.n_rows + 2, c.n_cols + 2)).nonzero()).T * c.length
+    print(f'xys: {xys}')
+    nb = NetBuilder()
+    nb.add_node( [Namespace(x=x, y=y, type='priority') for y, x in xys])
+    print(nb)
