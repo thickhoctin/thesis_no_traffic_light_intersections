@@ -1,6 +1,27 @@
 import subprocess, sys, os, re, tempfile, zipfile, gzip, io, shutil, string, random, itertools, pickle, json, yaml, gc, inspect
 from collections import OrderedDict, defaultdict, Counter
 
+
+
+
+#-------------------------Utility functions-----------------------
+def recure(obj, func):
+    """Recursively apply func to all non-dict, non-list elements in obj."""
+    if isinstance(obj, dict): # if obj is a dict, apply func to its values
+        return {k: recure(v, func) for k, v in obj.items()}
+    elif isinstance(obj, list): # if obj is a list, apply func to its elements
+        return [recure(item, func) for item in obj]
+    else:
+        return func(obj)
+
+def format_yaml(dict_):
+    """Convert all Path objects in dict_ to their string representation."""
+    dict_ = recure(dict_, lambda x: x._ if isinstance(x, Path) else dict(x) if isinstance(x, Dict) else x)
+    return yaml.dump(dict_)
+
+
+#-------------------------Utility classes-------------------------
+
 class Dict(dict if sys.version_info.major == 3 and sys.version_info.minor >= 6 else OrderedDict):
     def __add__(self, dict):
         return Dict(**self).merge(dict)
@@ -27,22 +48,34 @@ class Dict(dict if sys.version_info.major == 3 and sys.version_info.minor >= 6 e
 class Path(str):
     @classmethod
     # Create a Path object from an environment variable
+    @classmethod
     def env(cls, var):
         return Path(os.environ[var])
     def __init__(self, path):
-        pass
+        self.path_ = path
 
     @classmethod
     def save_bytes(self, bytes):
-        with open(self, 'wb') as f:
+        with open(self.path_, 'wb') as f:
             f.write(bytes)
 
-
+    @property
+    def _(self):
+        return str(self)
+    
+    @property
+    def _real(self):
+        return Path(os.path.realpath(os.path.expanduser(self)))
+    @property
+    def _up(self):
+        path = os.path.dirname(self.rstrip('/'))
+        if path == '':
+            path = os.path.dirname(self._real.rstrip('/'))
+        return Path(path)
 
 class Namespace(Dict):
     def __init__(self, *args, **kwargs):
         self.var(*args, **kwargs)
-
 
     def var(self, *args, **kwargs):
         kvs = Dict()
@@ -56,6 +89,21 @@ class Namespace(Dict):
                 raise TypeError("Invalid argument type: {}".format(type(arg)))
         kvs.update(kwargs) # update the namespace with keyword arguments
         self.update(kvs) # update the namespace with the key-value pairs
+    def unvar(self, *args):
+        for arg in args:
+            self.pop(arg)
+        return self
+    def setdefault(self,*args, **kwargs):
+        args = [arg for arg in args if arg not in self]
+        kwargs = {key: val for key, val in kwargs.items() if key not in self}
+        return self.var(*args, **kwargs)
+    
+    def __getattr__(self, key):
+        try:
+            return self[key]
+        except KeyError:
+            raise AttributeError(f"'Namespace' object has no attribute '{key}'")
+    def __setattr__(self, key, value):
+        self[key] = value
+        
 
-if __name__ == "__main__":
-    print("Hello, World!")
