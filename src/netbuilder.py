@@ -7,7 +7,7 @@ from lxml.etree import Element, tostring, XMLParser
 from xml.etree import ElementTree
 import netbuilder_utils as nu
 import subprocess
-import utils
+import utils as u
 import numpy as np
 
 
@@ -107,9 +107,19 @@ class NetElement(list):
         return cls.from_element(ElementTree.fromstring(string))
 
 
-class Namespace:
-    pass
-
+class Namespace(u.Namespace):
+    @classmethod
+    def format(cls, x):
+        def helper(x):
+            if isinstance(x, Entity):
+                return f"{type(x).__name__}('{x.id}')"
+            elif isinstance(x, (list, tuple, np.ndarray, set)):
+                return [helper(i) for i in x]
+            elif isinstance(x, dict):
+                return {helper(key): helper(val) for key, val in x.items()}
+            return x
+        return u.format_yaml(helper(x))
+    
 class NetBuilder:
     def __init__(self):
         self.node = {} # dict of nodes
