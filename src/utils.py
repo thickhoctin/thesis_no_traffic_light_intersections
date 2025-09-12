@@ -19,6 +19,19 @@ def format_yaml(dict_):
     dict_ = recure(dict_, lambda x: x._ if isinstance(x, Path) else dict(x) if isinstance(x, Dict) else x)
     return yaml.dump(dict_)
 
+def flatten(obj):
+    return [item for sublist in obj for item in sublist]
+
+def shell(cmd, wait = True, stdout = subprocess.PIPE, stderr = subprocess.PIPE):
+    """Run a shell command and return the process object."""
+    if not isinstance(cmd, str):
+        cmd = ' '.join(cmd)
+    process = subprocess.Popen(cmd, shell=True, stdout=stdout, stderr=stderr)
+    if not wait:
+        return process
+    out, err = process.communicate()
+    return out.decode().rstrip('\n') if out else '', err.decode().rstrip('\n') if err else ''
+
 
 #-------------------------Utility classes-------------------------
 
@@ -90,11 +103,12 @@ class Namespace(Dict):
                 raise TypeError("Invalid argument type: {}".format(type(arg)))
         kvs.update(kwargs) # update the namespace with keyword arguments
         self.update(kvs) # update the namespace with the key-value pairs
+        return self
     def unvar(self, *args):
         for arg in args:
             self.pop(arg)
         return self
-    def setdefault(self,*args, **kwargs):
+    def setdefaults(self,*args, **kwargs):
         args = [arg for arg in args if arg not in self]
         kwargs = {key: val for key, val in kwargs.items() if key not in self}
         return self.var(*args, **kwargs)
