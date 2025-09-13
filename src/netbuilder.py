@@ -23,7 +23,6 @@ BLUE = (0,0,255) # autonomous vehicle color
 
 
 
-
 #-------------------------------------------------------
 
 class NetElement(list):
@@ -122,6 +121,96 @@ class Namespace(u.Namespace):
     
     def __repr__(self):
         return Namespace.format(self)
+    
+#----- variables for sumo configuration -----
+SPEED_MODE = Namespace(
+    aggressive=0,
+    obey_safe_speed=1,
+    no_collide=7,
+    right_of_way=25,
+    all_checks=31
+)
+
+LC_MODE = Namespace(off=0, no_lat_collide=512, strategic=1621)
+
+# Traffic light defaults
+PROGRAM_ID = 1
+MAX_GAP = 3.0
+DETECTOR_GAP = 0.6
+SHOW_DETECTORS = True
+
+IDM = dict(
+    accel=2.6,
+    decel=4.5,
+    tau=1.0,  # past 1 at sim_step=0.1 you no longer see waves
+    minGap=2.5,
+    maxSpeed=30,
+    speedFactor=1.0,
+    speedDev=0.1,
+    impatience=0.5,
+    delta=4,
+    carFollowModel='IDM',
+    sigma=0.2,
+)
+
+Krauss = dict(
+    accel=2.6,
+    decel=4.5,
+    tau=1.0,
+    minGap=2.5,
+    sigma=0.5,
+    maxSpeed=30,
+    speedFactor=1.0,
+    speedDev=0.1,
+    impatience=0.5,
+    carFollowModel='Krauss',
+)
+
+LC2013 = dict(
+    laneChangeModel='LC2013',
+    lcStrategic=1.0,
+    lcCooperative=1.0,
+    lcSpeedGain=1.0,
+    lcKeepRight=1.0,
+)
+
+SL2015 = dict(
+    laneChangeModel='SL2015',
+    lcStrategic=1.0,
+    lcCooperative=1.0,
+    lcSpeedGain=1.0,
+    lcKeepRight=1.0,
+    lcLookAheadLeft=2.0,
+    lcSpeedGainRight=1.0,
+    lcSublane=1.0,
+    lcPushy=0,
+    lcPushyGap=0.6,
+    lcAssertive=1,
+    lcImpatience=0,
+    lcTimeToImpatience=float('inf'),
+    lcAccelLat=1.0,
+)
+
+def FLOW(id, type, route, departSpeed, departLane='random', vehsPerHour=None, probability=None, period=None, number=None):
+    flow = Namespace(
+        id=id,
+        type=type,
+        route=route,
+        departSpeed=departSpeed,
+        departLane=departLane,
+        begin=1
+    )
+    flow.update(dict(number=number) if number else dict(end=86400))
+    if vehsPerHour:
+        flow.vehsPerHour = vehsPerHour
+    elif probability:
+        flow.probability = probability
+    elif period:
+        flow.period = period
+    return flow
+    
+#collition action
+COLLISION = Namespace(teleport='teleport', warn='warn', none='none', remove='remove')
     
 class NetBuilder:
     def __init__(self):
@@ -235,6 +324,64 @@ class SumoDef:
         if err:
             raise self.sumo_path.log(err)
         return net_path
+    
+    def generate_sumo(self, **kwargs):
+        config = self.config
+        gui_path = self.dir / 'gui.xml'
+        NetElement('viewsettings',
+                   NetElement('scheme', name = 'real world'),
+                   NetElement('background',
+                               backgroundcolor = '150, 150, 150',
+                               showGrid ='0',
+                               gridXSize = '100.00',
+                               gridYSize = '100.00',)).to_path(gui_path)
+        kwargs['gui'] = gui_path
+
+        # https://sumo.dlr.de/docs/SUMO.html
+        sumo_args = Namespace(
+            **{arg : kwargs[key] for key, arg in SumoDef.config_args.items() if key in kwargs}, # only keep file args
+            **kwargs.get('sumo_args', {})).setdefaults(**{
+                'begin': 0, # start time
+                'step-length': config.sim_step, # simulation step length
+                'no-step-log': True, # disable step log
+                'time-to-teleport': -1, # disable teleportation
+                'no-warnings': config.get('no-warnings', True), # disable warnings
+                'collision.action': COLLISION.remove, # warn on collision
+                'collision.check-junctions': True, # check for collisions at junctions
+                'max-depart-delay': config.get('max-depart-delay', 0.5), # max depart delay or 0.5s
+                'random': True, # enable randomization
+                'start': config.get('start', True)
+        })
+        cmd = ['sumo-gui' if config.render else 'sumo']
+        for key, val in sumo_args.items():
+            cmd.extend(['--%s' % key,nu.val_to_str(val)] if val is not None else [])
+        config.log('Starting SUMO with command: %s' % ' '.join(cmd))
+        return cmd
+    
+    def start_sumo(self, tc, tries = 3):
+        for _ in range(tries):
+            try:
+                if tc and not 'TRACI_NO_LOAD' in os.environ:
+                    tc.load(self.sumo_cmd[1:])
+                else:
+                    if tc:
+                        tc.close()
+                    else:
+                        self.port = sumolib.miscutils.getFreeSocketPort()
+                        # Taken from traci.start() but add DEVNULL here
+                    process = subprocess.Popen(
+                        self.sumo_cmd + ['--remote-port', str(self.port)], # specify the port
+                        f'{self.port}', # specify the label
+                        **u.dif(self.config.get('sumo_no_errors', True)), # suppress errors if specified
+                        stderr = subprocess.DEVNULL # suppress errors 
+                    )
+                    return tc
+            except traci.exceptions.FatalTraCIError as e:
+                if tc:
+                    tc.close()
+                self.config.log('Restarting SUMO after error: %s' % e)
+                tc= None
+                    
 
 if __name__ == '__main__':
     pass
