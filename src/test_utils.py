@@ -106,17 +106,50 @@ class TestPath(unittest.TestCase):
         expected = os.path.realpath(os.path.expanduser('~/test'))
         self.assertEqual(str(path._real), expected)
 
-    # def test_save_bytes(self):
-    #     path = u.Path('/tmp/test_file.bin')
-    #     data = b'hello world'
-    #     path.save_bytes(data)
-    #     with open('/tmp/test_file.bin', 'rb') as f:
-    #         content = f.read()
-    #     self.assertEqual(content, data)
-    #     os.remove('/tmp/test_file.bin')
+
+    def test_save_bytes(self):
+        path = u.Path('/tmp/test_file.bin')
+        data = b'hello world'
+        path.save_bytes(data)
+        with open('/tmp/test_file.bin', 'rb') as f:
+            content = f.read()
+        self.assertEqual(content, data)
+        os.remove('/tmp/test_file.bin')
+
     def test_str(self):
         path = u.Path('/tmp/test')
         self.assertEqual(path._, '/tmp/test')
+
+    def test_join(self):
+        path = u.Path('/tmp') / 'test' / 'file.txt'
+        self.assertEqual(str(path), '/tmp/test/file.txt')
+    
+
+
+class TestPathAddition(unittest.TestCase):
+
+    def setUp(self):
+        """Set up Path objects for testing."""
+        self.base_path = u.Path("C:/Users/Documents")
+        self.sub_path_str = "/project/data.txt"
+        self.sub_path_obj = u.Path("/project/data.txt")
+
+    def test_add_with_string(self):
+        """Test adding a Path object and a string."""
+        new_path = self.base_path + self.sub_path_str
+        expected_path = u.Path("C:/Users/Documents/project/data.txt")
+        
+        self.assertEqual(new_path, expected_path)
+        self.assertIsInstance(new_path, u.Path)
+
+    def test_add_with_path_object(self):
+        """Test adding two Path objects."""
+        new_path = self.base_path + self.sub_path_obj
+        expected_path = u.Path("C:/Users/Documents/project/data.txt")
+
+        self.assertEqual(new_path, expected_path)
+        self.assertIsInstance(new_path, u.Path)
+
 
 class TestUtilsFunction(unittest.TestCase):
     def test_recure(self):
@@ -136,6 +169,12 @@ class TestUtilsFunction(unittest.TestCase):
         result = u.flatten(obj)
         expected = [1, 2, 3, 4, 5]
         self.assertEqual(result, expected)
+
+    def test_diff(self):
+        result = u.dif(True, a=1, b=2)
+        self.assertEqual(result, {'a': 1, 'b': 2})
+        result = u.dif(False, a=1, b=2)
+        self.assertEqual(result, {})
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
